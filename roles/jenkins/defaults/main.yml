@@ -9,3 +9,4 @@ jenkins_plugins:
   - github
   - timestamper
   - prometheus
+  - pipeline-stage-view
