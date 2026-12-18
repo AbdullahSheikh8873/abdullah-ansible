@@ -1,0 +1,63 @@
+---
+- name: Base packages (Java, Git, rsync, curl, unzip, python3)
+  ansible.builtin.apt:
+    name:
+      - openjdk-21-jre-headless
+      - git
+      - rsync
+      - curl
+      - unzip
+      - gnupg
+      - ca-certificates
+      - python3
+      - python3-pip
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Keyrings directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: HashiCorp apt key
+  ansible.builtin.get_url:
+    url: https://apt.releases.hashicorp.com/gpg
+    dest: /etc/apt/keyrings/hashicorp.asc
+    mode: "0644"
+
+- name: HashiCorp apt repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/hashicorp.asc] https://apt.releases.hashicorp.com {{ ansible_distribution_release }} main"
+    filename: hashicorp
+    state: present
+
+- name: Terraform
+  ansible.builtin.apt:
+    name: terraform
+    state: present
+    update_cache: true
+
+- name: AWS CLI v2 - already installed on the server?
+  ansible.builtin.stat:
+    path: /usr/local/bin/aws
+  register: awscli_bin
+
+- name: AWS CLI v2 - download installer
+  ansible.builtin.get_url:
+    url: https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
+    dest: /tmp/awscliv2.zip
+    mode: "0644"
+  when: not awscli_bin.stat.exists
+
+- name: AWS CLI v2 - unpack
+  ansible.builtin.unarchive:
+    src: /tmp/awscliv2.zip
+    dest: /tmp
+    remote_src: true
+  when: not awscli_bin.stat.exists
+
+- name: AWS CLI v2 - install
+  ansible.builtin.command: /tmp/aws/install
+  when: not awscli_bin.stat.exists

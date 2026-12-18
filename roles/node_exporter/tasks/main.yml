@@ -1,0 +1,14 @@
+---
+# Ubuntu package: installs the binary, a systemd unit, and listens on :9100.
+- name: Install node_exporter
+  ansible.builtin.apt:
+    name: prometheus-node-exporter
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: node_exporter enabled and running
+  ansible.builtin.systemd:
+    name: prometheus-node-exporter
+    enabled: true
+    state: started
