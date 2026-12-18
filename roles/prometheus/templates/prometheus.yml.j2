@@ -1,0 +1,45 @@
+global:
+  scrape_interval: {{ prometheus_scrape_interval }}
+  evaluation_interval: {{ prometheus_scrape_interval }}
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:{{ prometheus_port }}']
+
+  - job_name: devops
+    static_configs:
+      - targets: ['localhost:{{ node_exporter_port }}']
+        labels:
+          server: devops
+
+{% if groups['frontend'] | default([]) | length > 0 %}
+  - job_name: frontend
+    static_configs:
+      - targets:
+{% for h in groups['frontend'] %}
+          - '{{ hostvars[h].ansible_host }}:{{ node_exporter_port }}'
+{% endfor %}
+        labels:
+          server: frontend
+{% endif %}
+
+{% if groups['backend'] | default([]) | length > 0 %}
+  - job_name: backend
+    static_configs:
+      - targets:
+{% for h in groups['backend'] %}
+          - '{{ hostvars[h].ansible_host }}:{{ node_exporter_port }}'
+{% endfor %}
+        labels:
+          server: backend
+{% endif %}
+
+  # Jenkins metrics (Prometheus plugin). Needs the plugin's metrics endpoint to be readable.
+  # - job_name: jenkins
+  #   metrics_path: /prometheus
+  #   static_configs:
+  #     - targets: ['localhost:{{ jenkins_port }}']

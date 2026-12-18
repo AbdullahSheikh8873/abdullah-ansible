@@ -1,0 +1,33 @@
+---
+# Prometheus runs as the systemd service installed by the Ubuntu package (not Docker).
+- name: Install Prometheus
+  ansible.builtin.apt:
+    name: prometheus
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Alert rules
+  ansible.builtin.template:
+    src: alerts.yml.j2
+    dest: /etc/prometheus/alerts.yml
+    owner: root
+    group: root
+    mode: "0644"
+  notify: restart prometheus
+
+- name: Scrape configuration (validated with promtool)
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: /etc/prometheus/prometheus.yml
+    owner: root
+    group: root
+    mode: "0644"
+    validate: promtool check config %s
+  notify: restart prometheus
+
+- name: Prometheus enabled and running
+  ansible.builtin.systemd:
+    name: prometheus
+    enabled: true
+    state: started

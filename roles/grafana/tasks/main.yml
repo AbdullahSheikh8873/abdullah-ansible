@@ -1,0 +1,134 @@
+---
+# Grafana runs as the systemd service installed by the official apt package (not Docker).
+- name: Keyrings directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Grafana apt key
+  ansible.builtin.get_url:
+    url: https://apt.grafana.com/gpg.key
+    dest: /etc/apt/keyrings/grafana.asc
+    mode: "0644"
+
+- name: Grafana apt repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main"
+    filename: grafana
+    state: present
+
+- name: Install Grafana
+  ansible.builtin.apt:
+    name: grafana
+    state: present
+    update_cache: true
+
+- name: Prometheus data source (provisioned, not clicked)
+  ansible.builtin.template:
+    src: datasource.yml.j2
+    dest: /etc/grafana/provisioning/datasources/prometheus.yml
+    owner: root
+    group: grafana
+    mode: "0640"
+  notify: restart grafana
+
+- name: Dashboard provider
+  ansible.builtin.template:
+    src: dashboards.yml.j2
+    dest: /etc/grafana/provisioning/dashboards/default.yml
+    owner: root
+    group: grafana
+    mode: "0640"
+  notify: restart grafana
+
+- name: Dashboards directory
+  ansible.builtin.file:
+    path: "{{ grafana_dashboards_dir }}"
+    state: directory
+    owner: grafana
+    group: grafana
+    mode: "0755"
+
+- name: Node Exporter Full dashboard (ID 1860)
+  ansible.builtin.get_url:
+    url: "{{ grafana_node_dashboard_url }}"
+    dest: "{{ grafana_dashboards_dir }}/node-exporter-full.json"
+    owner: grafana
+    group: grafana
+    mode: "0644"
+  notify: restart grafana
+
+- name: Point older dashboard revisions at the provisioned data source
+  ansible.builtin.replace:
+    path: "{{ grafana_dashboards_dir }}/node-exporter-full.json"
+    regexp: '\$\{DS_PROMETHEUS\}'
+    replace: prometheus
+  notify: restart grafana
+
+- name: Dashboards you export and commit to this repo (roles/grafana/files/*.json)
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ grafana_dashboards_dir }}/{{ item | basename }}"
+    owner: grafana
+    group: grafana
+    mode: "0644"
+  with_fileglob:
+    - "files/*.json"
+  notify: restart grafana
+
+- name: Grafana enabled and running
+  ansible.builtin.systemd:
+    name: grafana-server
+    enabled: true
+    state: started
+
+- name: Apply pending Grafana changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for Grafana
+  ansible.builtin.uri:
+    url: "{{ grafana_url }}/api/health"
+    status_code: 200
+  register: grafana_up
+  until: grafana_up.status == 200
+  retries: 30
+  delay: 3
+
+- name: Is the vault admin password already set?
+  ansible.builtin.uri:
+    url: "{{ grafana_url }}/api/org"
+    url_username: admin
+    url_password: "{{ grafana_admin_password }}"
+    force_basic_auth: true
+    status_code: [200, 401]
+  register: grafana_login
+  no_log: true
+
+- name: Change the default admin password (uses the same data paths as the service)
+  ansible.builtin.command:
+    argv:
+      - grafana-cli
+      - --homepath
+      - /usr/share/grafana
+      - --config
+      - /etc/grafana/grafana.ini
+      - admin
+      - reset-admin-password
+      - "{{ grafana_admin_password }}"
+    chdir: /usr/share/grafana
+  environment:
+    GF_PATHS_DATA: /var/lib/grafana
+    GF_PATHS_LOGS: /var/log/grafana
+    GF_PATHS_PLUGINS: /var/lib/grafana/plugins
+    GF_PATHS_PROVISIONING: /etc/grafana/provisioning
+  when: grafana_login.status == 401
+  no_log: true
+
+- name: Grafana data directory must belong to the grafana user
+  ansible.builtin.file:
+    path: /var/lib/grafana
+    state: directory
+    owner: grafana
+    group: grafana
+    recurse: true

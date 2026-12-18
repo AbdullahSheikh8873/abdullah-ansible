@@ -1,0 +1,5 @@
+---
+grafana_url: "http://localhost:3000"
+grafana_dashboards_dir: /var/lib/grafana/dashboards
+# Node Exporter Full (grafana.com dashboard 1860)
+grafana_node_dashboard_url: "https://grafana.com/api/dashboards/1860/revisions/latest/download"
