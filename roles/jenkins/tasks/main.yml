@@ -1,0 +1,112 @@
+---
+- name: Keyrings directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Jenkins apt key
+  ansible.builtin.get_url:
+    url: https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key
+    dest: /etc/apt/keyrings/jenkins-2026.asc
+    mode: "0644"
+
+- name: Jenkins apt repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/jenkins-2026.asc] https://pkg.jenkins.io/debian-stable binary/"
+    filename: jenkins
+    state: present
+
+- name: Install Jenkins
+  ansible.builtin.apt:
+    name: jenkins
+    state: present
+    update_cache: true
+
+- name: systemd drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/jenkins.service.d
+    state: directory
+    mode: "0755"
+
+- name: Disable the setup wizard
+  ansible.builtin.template:
+    src: override.conf.j2
+    dest: /etc/systemd/system/jenkins.service.d/override.conf
+    mode: "0644"
+  notify: restart jenkins
+
+- name: init.groovy.d directory
+  ansible.builtin.file:
+    path: /var/lib/jenkins/init.groovy.d
+    state: directory
+    owner: jenkins
+    group: jenkins
+    mode: "0755"
+
+- name: Admin user and security (password from the vault)
+  ansible.builtin.template:
+    src: basic-security.groovy.j2
+    dest: /var/lib/jenkins/init.groovy.d/basic-security.groovy
+    owner: jenkins
+    group: jenkins
+    mode: "0600"
+  no_log: true
+  notify: restart jenkins
+
+- name: Apply pending Jenkins config changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Jenkins enabled and running
+  ansible.builtin.systemd:
+    name: jenkins
+    enabled: true
+    state: started
+
+- name: Wait for Jenkins to answer
+  ansible.builtin.uri:
+    url: "{{ jenkins_url }}/login"
+    status_code: 200
+  register: jenkins_up
+  until: jenkins_up.status == 200
+  retries: 40
+  delay: 5
+
+- name: Jenkins CLI jar
+  ansible.builtin.get_url:
+    url: "{{ jenkins_url }}/jnlpJars/jenkins-cli.jar"
+    dest: /opt/jenkins-cli.jar
+    mode: "0644"
+
+- name: CLI credentials file (root only)
+  ansible.builtin.copy:
+    content: "{{ jenkins_admin_user }}:{{ jenkins_admin_password }}"
+    dest: /root/.jenkins-cli-auth
+    mode: "0600"
+  no_log: true
+
+- name: List installed plugins
+  ansible.builtin.command: >
+    java -jar /opt/jenkins-cli.jar -s {{ jenkins_url }}/ -http -auth @/root/.jenkins-cli-auth list-plugins
+  register: jenkins_installed
+  changed_when: false
+
+- name: Install missing plugins
+  ansible.builtin.command: >
+    java -jar /opt/jenkins-cli.jar -s {{ jenkins_url }}/ -http -auth @/root/.jenkins-cli-auth install-plugin {{ item }}
+  loop: "{{ jenkins_plugins }}"
+  when: (jenkins_installed.stdout_lines | select('match', '^' ~ item ~ '\\s') | list | length) == 0
+  register: jenkins_plugin_install
+  notify: restart jenkins
+
+- name: Restart now if plugins were installed
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for Jenkins after the restart
+  ansible.builtin.uri:
+    url: "{{ jenkins_url }}/login"
+    status_code: 200
+  register: jenkins_up2
+  until: jenkins_up2.status == 200
+  retries: 40
+  delay: 5

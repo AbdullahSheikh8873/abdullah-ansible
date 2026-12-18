@@ -1,0 +1,11 @@
+---
+jenkins_url: "http://localhost:8080"
+jenkins_plugins:
+  - git
+  - workflow-aggregator
+  - credentials-binding
+  - ssh-agent
+  - aws-credentials
+  - github
+  - timestamper
+  - prometheus
