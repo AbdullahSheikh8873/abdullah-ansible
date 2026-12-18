@@ -1,0 +1,8 @@
+---
+# Copy to vault.yml, put real passwords, then encrypt:
+#   cp group_vars/devops/vault.yml.example group_vars/devops/vault.yml
+#   nano group_vars/devops/vault.yml
+#   ansible-vault encrypt group_vars/devops/vault.yml
+# Never commit vault.yml unencrypted.
+vault_jenkins_admin_password: "CHANGE-ME"
+vault_grafana_admin_password: "CHANGE-ME"

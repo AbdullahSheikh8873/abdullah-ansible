@@ -1,0 +1,5 @@
+---
+node_exporter_port: 9100
+prometheus_port: 9090
+grafana_port: 3000
+jenkins_port: 8080
