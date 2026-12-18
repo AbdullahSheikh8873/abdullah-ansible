@@ -1,0 +1,17 @@
+---
+# Top-level playbook. Run:  ansible-playbook site.yml --ask-vault-pass
+- name: Configure the DevOps EC2 (Jenkins, Prometheus, Grafana)
+  hosts: devops
+  become: true
+  roles:
+    - { role: common,        tags: [common] }
+    - { role: node_exporter, tags: [node_exporter] }
+    - { role: jenkins,       tags: [jenkins] }
+    - { role: prometheus,    tags: [prometheus] }
+    - { role: grafana,       tags: [grafana] }
+
+- name: Install node_exporter on the frontend and backend EC2s
+  hosts: app
+  become: true
+  roles:
+    - { role: node_exporter, tags: [node_exporter] }
